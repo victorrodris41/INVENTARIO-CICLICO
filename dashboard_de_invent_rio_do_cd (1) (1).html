@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Contagem de Localizadores - CD</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js para Gráficos Interativos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS para leitura de arquivos Excel (.xlsx / .xls / .csv) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- FontAwesome Ícones -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(229, 231, 235, 0.8);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header principal -->
+    <header class="bg-indigo-900 text-white shadow-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap justify-between items-center gap-4">
+            <div class="flex items-center space-x-3">
+                <div class="p-2.5 bg-indigo-700/80 rounded-xl shadow-inner text-indigo-200">
+                    <i class="fa-solid fa-boxes-stacked text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight">Inventário de Localizadores do CD</h1>
+                    <p class="text-xs text-indigo-200">Acompanhamento de Contagem e Ocorrências em Tempo Real</p>
+                </div>
+            </div>
+
+            <!-- Botões de Ação do Usuário -->
+            <div class="flex items-center gap-3">
+                <label for="excel-upload" class="cursor-pointer bg-emerald-600 hover:bg-emerald-500 text-white font-medium px-4 py-2.5 rounded-xl shadow transition duration-200 flex items-center gap-2 text-sm">
+                    <i class="fa-solid fa-file-excel text-base"></i>
+                    <span>Carregar Planilha (.xlsx)</span>
+                </label>
+                <input type="file" id="excel-upload" accept=".xlsx, .xls, .csv" class="hidden">
+
+                <button id="btn-load-demo" class="bg-indigo-800 hover:bg-indigo-700 text-indigo-100 font-medium px-4 py-2.5 rounded-xl shadow border border-indigo-700 transition duration-200 flex items-center gap-2 text-sm" title="Carregar dados de exemplo">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>Dados de Exemplo</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Status do Arquivo & Notificações -->
+        <div id="status-banner" class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between border-l-4 border-indigo-600 shadow-sm gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
+                    <i class="fa-solid fa-file-lines"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-semibold uppercase text-slate-400 tracking-wider">Planilha em Exibição</p>
+                    <h2 id="current-filename" class="text-sm font-bold text-slate-800">Dados demonstrativos de Exemplo (500 Localizadores)</h2>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-4 text-xs">
+                <div class="bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-lg border border-indigo-100 font-semibold flex items-center gap-2">
+                    <i class="fa-solid fa-bullseye text-indigo-500"></i>
+                    <span>Total Planilha = 100% CD</span>
+                </div>
+                <div id="last-update" class="text-slate-500">
+                    Carregado agora
+                </div>
+            </div>
+        </div>
+
+        <!-- Métricas KPI Rápidas -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <!-- Card 1: Total no CD -->
+            <div class="glass-card rounded-2xl p-5 shadow-sm border border-slate-200/80 hover:shadow-md transition">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total de Localizadores</p>
+                        <h3 id="kpi-total" class="text-3xl font-extrabold text-slate-800 mt-2">0</h3>
+                    </div>
+                    <div class="p-3 bg-blue-50 text-blue-600 rounded-xl">
+                        <i class="fa-solid fa-warehouse text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center text-xs text-slate-500">
+                    <span class="font-bold text-blue-600 mr-1">100%</span> Capacidade total analisada
+                </div>
+            </div>
+
+            <!-- Card 2: Total Contados (SIM) -->
+            <div class="glass-card rounded-2xl p-5 shadow-sm border border-slate-200/80 hover:shadow-md transition">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Localizadores Contados</p>
+                        <h3 id="kpi-contados" class="text-3xl font-extrabold text-emerald-600 mt-2">0</h3>
+                    </div>
+                    <div class="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+                        <i class="fa-solid fa-circle-check text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span id="kpi-contados-pct" class="font-bold text-emerald-600 text-sm">0.0%</span>
+                    <span class="text-slate-400">marcado como "SIM"</span>
+                </div>
+            </div>
+
+            <!-- Card 3: Pendentes de Contagem -->
+            <div class="glass-card rounded-2xl p-5 shadow-sm border border-slate-200/80 hover:shadow-md transition">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Pendentes de Contagem</p>
+                        <h3 id="kpi-pendentes" class="text-3xl font-extrabold text-amber-600 mt-2">0</h3>
+                    </div>
+                    <div class="p-3 bg-amber-50 text-amber-600 rounded-xl">
+                        <i class="fa-solid fa-hourglass-half text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span id="kpi-pendentes-pct" class="font-bold text-amber-600 text-sm">0.0%</span>
+                    <span class="text-slate-400">não contados</span>
+                </div>
+            </div>
+
+            <!-- Card 4: Ocorrências / Divergências -->
+            <div class="glass-card rounded-2xl p-5 shadow-sm border border-slate-200/80 hover:shadow-md transition">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Com Ocorrência</p>
+                        <h3 id="kpi-ocorrencias" class="text-3xl font-extrabold text-rose-600 mt-2">0</h3>
+                    </div>
+                    <div class="p-3 bg-rose-50 text-rose-600 rounded-xl">
+                        <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span id="kpi-ocorrencias-pct" class="font-bold text-rose-600 text-sm">0.0%</span>
+                    <span class="text-slate-400">do total do CD</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Seção de Gráficos Principais -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Gráfico 1: Progresso da Contagem (% Contado vs Pendente) -->
+            <div class="glass-card rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-pie text-indigo-600"></i>
+                            % Progresso de Contagem
+                        </h3>
+                        <span class="text-xs font-semibold px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-full">Contagem</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-4">Proporção de localizadores contados no CD (SIM) vs pendentes.</p>
+                </div>
+                <div class="relative h-64 flex items-center justify-center">
+                    <canvas id="chartProgresso"></canvas>
+                </div>
+                <div id="progresso-legend" class="mt-4 grid grid-cols-2 gap-2 text-center text-xs pt-3 border-t border-slate-100">
+                    <!-- Preenchido via JS -->
+                </div>
+            </div>
+
+            <!-- Gráfico 2: Análise de Ocorrências (% Divergência) -->
+            <div class="glass-card rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-doughnut text-rose-600"></i>
+                            % Ocorrências & Acurácia
+                        </h3>
+                        <span class="text-xs font-semibold px-2.5 py-1 bg-rose-50 text-rose-700 rounded-full">Divergências</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-4">Localizadores sem divergência vs localizadores com ocorrência registada.</p>
+                </div>
+                <div class="relative h-64 flex items-center justify-center">
+                    <canvas id="chartOcorrencias"></canvas>
+                </div>
+                <div id="ocorrencia-legend" class="mt-4 grid grid-cols-2 gap-2 text-center text-xs pt-3 border-t border-slate-100">
+                    <!-- Preenchido via JS -->
+                </div>
+            </div>
+
+            <!-- Gráfico 3: Matriz Geral de Qualidade do Inventário -->
+            <div class="glass-card rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-bar text-emerald-600"></i>
+                            Visão Geral da Operação
+                        </h3>
+                        <span class="text-xs font-semibold px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-full">Status Geral</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-4">Distribuição quantitativa do inventário completo do CD.</p>
+                </div>
+                <div class="relative h-64">
+                    <canvas id="chartVisaoGeral"></canvas>
+                </div>
+                <div class="mt-4 text-xs text-slate-500 pt-3 border-t border-slate-100 flex justify-between items-center">
+                    <span>Acurácia nos Contados:</span>
+                    <span id="acuracia-valor" class="font-bold text-emerald-600 text-sm">0%</span>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Tabela Detalhada de Localizadores com Pesquisa e Filtros -->
+        <div class="glass-card rounded-2xl p-6 shadow-sm">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-table-list text-indigo-600"></i>
+                        Detalhamento de Localizadores
+                    </h3>
+                    <p class="text-xs text-slate-500">Listagem de registros identificados na planilha</p>
+                </div>
+
+                <!-- Filtros e Busca -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="relative min-w-[220px]">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="table-search" placeholder="Buscar localizador..." class="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+
+                    <select id="table-filter" class="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none font-medium text-slate-700">
+                        <option value="todos">Todos os Registros</option>
+                        <option value="contados">Apenas Contados (SIM)</option>
+                        <option value="pendentes">Apenas Pendentes (NÃO)</option>
+                        <option value="ocorrencias">Apenas Com Ocorrência</option>
+                        <option value="sem_ocorrencia">Contados Sem Ocorrência</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Tabela -->
+            <div class="overflow-x-auto rounded-xl border border-slate-200 max-h-96 custom-scrollbar">
+                <table class="w-full text-left text-xs text-slate-700">
+                    <thead class="bg-slate-100 text-slate-600 uppercase font-semibold sticky top-0 z-10">
+                        <tr>
+                            <th class="py-3 px-4">#</th>
+                            <th class="py-3 px-4">Localizador</th>
+                            <th class="py-3 px-4 text-center">Status Contagem</th>
+                            <th class="py-3 px-4 text-center">Ocorrência / Divergência</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body" class="divide-y divide-slate-200 bg-white">
+                        <!-- Conteúdo gerado dinamico -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Rodapé da tabela com paginação informatica -->
+            <div class="mt-4 flex flex-wrap items-center justify-between text-xs text-slate-500">
+                <span id="table-count-info">Exibindo 0 registros</span>
+                <span class="text-slate-400">Role para ver mais localizadores</span>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Rodapé da aplicação -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-500 flex flex-col sm:flex-row justify-between items-center gap-2">
+            <p><strong>Dashboard CD</strong> — Análise automática de porcentagem de contagem e ocorrências.</p>
+            <p class="text-slate-400">Total de registros = 100% da base do CD</p>
+        </div>
+    </footer>
+
+    <script>
+        // ESTADO GLOBAL DA APLICAÇÃO
+        let rawData = [];
+        let parsedData = [];
+        let chartInstanceProgresso = null;
+        let chartInstanceOcorrencias = null;
+        let chartInstanceVisaoGeral = null;
+
+        // INICIALIZAÇÃO AO CARREGAR A PÁGINA
+        window.addEventListener('DOMContentLoaded', () => {
+            loadDemoData();
+            setupEventListeners();
+        });
+
+        // Configurar Event Listeners
+        function setupEventListeners() {
+            const fileInput = document.getElementById('excel-upload');
+            fileInput.addEventListener('change', handleFileUpload);
+
+            document.getElementById('btn-load-demo').addEventListener('click', () => {
+                loadDemoData();
+            });
+
+            document.getElementById('table-search').addEventListener('input', renderTable);
+            document.getElementById('table-filter').addEventListener('change', renderTable);
+        }
+
+        // CARREGAR DADOS DEMO
+        function loadDemoData() {
+            const demo = [];
+            const totalItems = 500;
+            const zonas = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+            for (let i = 1; i <= totalItems; i++) {
+                const zona = zonas[Math.floor(Math.random() * zonas.length)];
+                const corredor = String(Math.floor(Math.random() * 20) + 1).padStart(2, '0');
+                const prateleira = String(Math.floor(Math.random() * 5) + 1).padStart(2, '0');
+                const posicao = String(Math.floor(Math.random() * 10) + 1).padStart(2, '0');
+                
+                const locCode = `LOC-${zona}${corredor}-${prateleira}-${posicao}`;
+                const isContado = Math.random() < 0.78; // ~78% contados
+                let comOcorrencia = "NÃO";
+
+                if (isContado) {
+                    // Se foi contado, ~12% chance de ter divergencia
+                    if (Math.random() < 0.12) {
+                        const erros = ["Divergência de Qtd", "Avaria Identificada", "Etiqueta Danificada"];
+                        comOcorrencia = erros[Math.floor(Math.random() * erros.length)];
+                    }
+                } else {
+                    // Se não foi contado, pode estar com pendencia/bloqueio
+                    if (Math.random() < 0.05) {
+                        comOcorrencia = "Local Bloqueado";
+                    }
+                }
+
+                demo.push({
+                    'LOCALIZADOR': locCode,
+                    'CONTAGEM': isContado ? 'SIM' : 'NÃO',
+                    'OCORRÊNCIA': comOcorrencia
+                });
+            }
+
+            document.getElementById('current-filename').innerText = `Dados demonstrativos de Exemplo (${totalItems} Localizadores)`;
+            document.getElementById('last-update').innerText = `Atualizado às ${new Date().toLocaleTimeString()}`;
+            
+            processSpreadsheetData(demo);
+        }
+
+        // LEITURA DO ARQUIVO ENVIADO PELO USUÁRIO (EXCEL / CSV)
+        function handleFileUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            document.getElementById('current-filename').innerText = `Arquivo: ${file.name}`;
+            document.getElementById('last-update').innerText = `Lido em ${new Date().toLocaleTimeString()}`;
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                try {
+                    const data = new Uint8Array(event.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    
+                    // Pegar primeira planilha do arquivo
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    
+                    // Converter para JSON
+                    const json = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+                    if (!json || json.length === 0) {
+                        alertModal("A planilha enviada parece estar vazia.");
+                        return;
+                    }
+
+                    processSpreadsheetData(json);
+                } catch (err) {
+                    console.error("Erro ao ler arquivo:", err);
+                    alertModal("Erro ao processar o arquivo Excel. Verifique se o formato está correto.");
+                }
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        // PROCESSAMENTO DE DADOS E REGRA DE NEGÓCIO
+        function processSpreadsheetData(data) {
+            rawData = data;
+            parsedData = [];
+
+            if (data.length === 0) return;
+
+            // Identificar colunas corretas flexivelmente
+            const sampleRow = data[0];
+            const keys = Object.keys(sampleRow);
+
+            let colContagem = keys.find(k => k.trim().toUpperCase() === 'CONTAGEM' || k.trim().toUpperCase().includes('CONTA'));
+            let colOcorrencia = keys.find(k => k.trim().toUpperCase().includes('OCORR') || k.trim().toUpperCase().includes('DIVERG'));
+            let colLocalizador = keys.find(k => k.trim().toUpperCase().includes('LOCAL') || k.trim().toUpperCase().includes('POSIC') || k.trim().toUpperCase().includes('COD'));
+
+            // Fallback caso não ache pelo nome
+            colContagem = colContagem || keys[1] || keys[0];
+            colOcorrencia = colOcorrencia || keys[2] || keys[0];
+            colLocalizador = colLocalizador || keys[0];
+
+            data.forEach((row, idx) => {
+                const valContagemRaw = String(row[colContagem] || '').trim().toUpperCase();
+                const valOcorrenciaRaw = String(row[colOcorrencia] || '').trim();
+
+                // Regra para Contagem == "SIM"
+                const isContado = (valContagemRaw === 'SIM' || valContagemRaw === 'S' || valContagemRaw === 'OK' || valContagemRaw === '1' || valContagemRaw === 'VERDADEIRO');
+
+                // Regra para Ocorrência / Divergência
+                const valUpper = valOcorrenciaRaw.toUpperCase();
+                const temOcorrencia = valOcorrenciaRaw !== '' && 
+                                     valUpper !== 'NÃO' && 
+                                     valUpper !== 'NAO' && 
+                                     valUpper !== 'N' && 
+                                     valUpper !== 'SEM OCORRÊNCIA' && 
+                                     valUpper !== 'SEM OCORRENCIA' && 
+                                     valUpper !== '0' && 
+                                     valUpper !== 'OK' && 
+                                     valUpper !== '-';
+
+                parsedData.push({
+                    id: idx + 1,
+                    localizador: row[colLocalizador] || `Local ${idx + 1}`,
+                    contado: isContado,
+                    contadoText: isContado ? 'SIM' : 'NÃO',
+                    ocorrencia: temOcorrencia,
+                    ocorrenciaText: valOcorrenciaRaw || (temOcorrencia ? 'SIM' : 'NÃO')
+                });
+            });
+
+            // Atualizar Indicadores e Gráficos
+            updateDashboard();
+        }
+
+        // ATUALIZAÇÃO GERAL DOS KPIS E GRÁFICOS
+        function updateDashboard() {
+            const total = parsedData.length;
+            if (total === 0) return;
+
+            const contados = parsedData.filter(d => d.contado).length;
+            const pendentes = total - contados;
+            const comOcorrencia = parsedData.filter(d => d.ocorrencia).length;
+            const contadosSemOcorrencia = parsedData.filter(d => d.contado && !d.ocorrencia).length;
+
+            const pctContado = (contados / total) * 100;
+            const pctPendente = (pendentes / total) * 100;
+            const pctOcorrenciaTotal = (comOcorrencia / total) * 100;
+            const acuraciaContados = contados > 0 ? (contadosSemOcorrencia / contados) * 100 : 0;
+
+            // Atualizar KPIs na Tela
+            document.getElementById('kpi-total').innerText = total.toLocaleString('pt-BR');
+            document.getElementById('kpi-contados').innerText = contados.toLocaleString('pt-BR');
+            document.getElementById('kpi-contados-pct').innerText = `${pctContado.toFixed(1)}% do total`;
+            
+            document.getElementById('kpi-pendentes').innerText = pendentes.toLocaleString('pt-BR');
+            document.getElementById('kpi-pendentes-pct').innerText = `${pctPendente.toFixed(1)}% pendente`;
+
+            document.getElementById('kpi-ocorrencias').innerText = comOcorrencia.toLocaleString('pt-BR');
+            document.getElementById('kpi-ocorrencias-pct').innerText = `${pctOcorrenciaTotal.toFixed(1)}% com divergência`;
+
+            document.getElementById('acuracia-valor').innerText = `${acuraciaContados.toFixed(1)}%`;
+
+            // Renderizar Gráficos
+            renderCharts(contados, pendentes, comOcorrencia, total, contadosSemOcorrencia);
+
+            // Renderizar Tabela
+            renderTable();
+        }
+
+        // RENDERIZAR GRÁFICOS COM CHART.JS
+        function renderCharts(contados, pendentes, ocorrencias, total, semOcorrencia) {
+            
+            // Destruir instâncias anteriores se existirem
+            if (chartInstanceProgresso) chartInstanceProgresso.destroy();
+            if (chartInstanceOcorrencias) chartInstanceOcorrencias.destroy();
+            if (chartInstanceVisaoGeral) chartInstanceVisaoGeral.destroy();
+
+            const pctContado = ((contados / total) * 100).toFixed(1);
+            const pctPendente = ((pendentes / total) * 100).toFixed(1);
+
+            // 1. GRÁFICO DE PROGRESSO DA CONTAGEM (DONUT)
+            const ctxProgresso = document.getElementById('chartProgresso').getContext('2d');
+            chartInstanceProgresso = new Chart(ctxProgresso, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Contados (SIM)', 'Pendentes (NÃO)'],
+                    datasets: [{
+                        data: [contados, pendentes],
+                        backgroundColor: ['#10b981', '#f59e0b'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const value = context.raw;
+                                    const pct = ((value / total) * 100).toFixed(1);
+                                    return ` ${context.label}: ${value} localizadores (${pct}%)`;
+                                }
+                            }
+                        }
+                    },
+                    cutout: '72%'
+                }
+            });
+
+            // Legenda do Gráfico 1
+            document.getElementById('progresso-legend').innerHTML = `
+                <div class="p-2 bg-emerald-50 rounded-lg border border-emerald-100">
+                    <span class="block text-emerald-800 font-bold text-sm">${pctContado}%</span>
+                    <span class="text-emerald-600">Contado (${contados})</span>
+                </div>
+                <div class="p-2 bg-amber-50 rounded-lg border border-amber-100">
+                    <span class="block text-amber-800 font-bold text-sm">${pctPendente}%</span>
+                    <span class="text-amber-600">Pendente (${pendentes})</span>
+                </div>
+            `;
+
+            // 2. GRÁFICO DE OCORRÊNCIAS / DIVERGÊNCIAS (PIE)
+            const semOcorrenciaTotal = total - ocorrencias;
+            const pctSemOcorrencia = ((semOcorrenciaTotal / total) * 100).toFixed(1);
+            const pctComOcorrencia = ((ocorrencias / total) * 100).toFixed(1);
+
+            const ctxOcorrencias = document.getElementById('chartOcorrencias').getContext('2d');
+            chartInstanceOcorrencias = new Chart(ctxOcorrencias, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Sem Ocorrência', 'Com Ocorrência'],
+                    datasets: [{
+                        data: [semOcorrenciaTotal, ocorrencias],
+                        backgroundColor: ['#6366f1', '#f43f5e'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const value = context.raw;
+                                    const pct = ((value / total) * 100).toFixed(1);
+                                    return ` ${context.label}: ${value} localizadores (${pct}%)`;
+                                }
+                            }
+                        }
+                    },
+                    cutout: '72%'
+                }
+            });
+
+            // Legenda do Gráfico 2
+            document.getElementById('ocorrencia-legend').innerHTML = `
+                <div class="p-2 bg-indigo-50 rounded-lg border border-indigo-100">
+                    <span class="block text-indigo-800 font-bold text-sm">${pctSemOcorrencia}%</span>
+                    <span class="text-indigo-600">Sem Ocorrência (${semOcorrenciaTotal})</span>
+                </div>
+                <div class="p-2 bg-rose-50 rounded-lg border border-rose-100">
+                    <span class="block text-rose-800 font-bold text-sm">${pctComOcorrencia}%</span>
+                    <span class="text-rose-600">Com Divergência (${ocorrencias})</span>
+                </div>
+            `;
+
+            // 3. GRÁFICO DE VISÃO GERAL DA OPERAÇÃO (BARRAS)
+            const ctxVisaoGeral = document.getElementById('chartVisaoGeral').getContext('2d');
+            chartInstanceVisaoGeral = new Chart(ctxVisaoGeral, {
+                type: 'bar',
+                data: {
+                    labels: ['Contado OK', 'Com Ocorrência', 'Não Contado'],
+                    datasets: [{
+                        label: 'Qtd Localizadores',
+                        data: [semOcorrencia, ocorrencias, pendentes],
+                        backgroundColor: ['#10b981', '#f43f5e', '#f59e0b'],
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            ticks: { font: { size: 10 } }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { size: 10 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // RENDERIZAR TABELA DE DADOS DETALHADA
+        function renderTable() {
+            const tbody = document.getElementById('table-body');
+            const searchVal = document.getElementById('table-search').value.toLowerCase().trim();
+            const filterVal = document.getElementById('table-filter').value;
+
+            tbody.innerHTML = '';
+
+            let filtered = parsedData.filter(item => {
+                // Filtro de Busca
+                const matchesSearch = item.localizador.toLowerCase().includes(searchVal) || 
+                                      item.ocorrenciaText.toLowerCase().includes(searchVal);
+
+                if (!matchesSearch) return false;
+
+                // Filtro Dropdown
+                if (filterVal === 'contados') return item.contado;
+                if (filterVal === 'pendentes') return !item.contado;
+                if (filterVal === 'ocorrencias') return item.ocorrencia;
+                if (filterVal === 'sem_ocorrencia') return item.contado && !item.ocorrencia;
+
+                return true;
+            });
+
+            document.getElementById('table-count-info').innerText = `Exibindo ${filtered.length} de ${parsedData.length} localizadores`;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="text-center py-8 text-slate-400">
+                            <i class="fa-solid fa-inbox text-3xl mb-2 block"></i>
+                            Nenhum localizador encontrado com os filtros aplicados.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            // Limitar exibição a no máximo 100 itens para performance na tabela DOM
+            const displayList = filtered.slice(0, 100);
+
+            displayList.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition';
+
+                const badgeContagem = item.contado 
+                    ? `<span class="px-2.5 py-1 bg-emerald-100 text-emerald-800 font-bold rounded-full text-[11px] inline-flex items-center gap-1"><i class="fa-solid fa-check"></i> SIM</span>`
+                    : `<span class="px-2.5 py-1 bg-amber-100 text-amber-800 font-bold rounded-full text-[11px] inline-flex items-center gap-1"><i class="fa-solid fa-clock"></i> NÃO</span>`;
+
+                const badgeOcorrencia = item.ocorrencia 
+                    ? `<span class="px-2.5 py-1 bg-rose-100 text-rose-800 font-bold rounded-full text-[11px] inline-flex items-center gap-1"><i class="fa-solid fa-triangle-exclamation"></i> ${item.ocorrenciaText}</span>`
+                    : `<span class="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-full text-[11px] inline-flex items-center gap-1"><i class="fa-solid fa-minus"></i> Nenhuma</span>`;
+
+                tr.innerHTML = `
+                    <td class="py-3 px-4 font-mono text-slate-400">${item.id}</td>
+                    <td class="py-3 px-4 font-bold text-slate-800">${item.localizador}</td>
+                    <td class="py-3 px-4 text-center">${badgeContagem}</td>
+                    <td class="py-3 px-4 text-center">${badgeOcorrencia}</td>
+                `;
+
+                tbody.appendChild(tr);
+            });
+        }
+
+        // UTILITÁRIO: Modal de Alerta Customizado (Evitando alert nativo)
+        function alertModal(msg) {
+            const div = document.createElement('div');
+            div.className = 'fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            div.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center space-y-4">
+                    <div class="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mx-auto text-xl">
+                        <i class="fa-solid fa-circle-info"></i>
+                    </div>
+                    <h3 class="font-bold text-slate-800 text-base">Aviso do Sistema</h3>
+                    <p class="text-xs text-slate-600">${msg}</p>
+                    <button onclick="this.closest('.fixed').remove()" class="w-full py-2 bg-indigo-600 text-white font-semibold rounded-xl text-xs hover:bg-indigo-700 transition">Entendido</button>
+                </div>
+            `;
+            document.body.appendChild(div);
+        }
+    </script>
+</body>
+</html>
